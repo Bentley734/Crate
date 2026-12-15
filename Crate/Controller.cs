@@ -23,12 +23,15 @@ internal sealed class Controller : IDisposable
         public string sort { get; set; }
         public int offset { get; set; }
         public int seq { get; set; }
+        public bool enabled { get; set; }
     }
 
     readonly Form owner;
     readonly Action<object> send;
     readonly Preferences prefs;
     readonly PlexClient plex;
+    readonly UpdateService updates;
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 24 * 60 * 60 * 1000 };
     readonly DownloadQueue queue = new();
     readonly Dictionary<string, string> jobFolders = new();
     readonly Dictionary<string, Task<byte[]>> artwork = new();
@@ -51,6 +54,15 @@ internal sealed class Controller : IDisposable
         this.demo = demo;
         prefs = Preferences.Read();
         plex = new PlexClient(prefs.Client);
+        updates = new UpdateService(
+#if TESTS
+            new ReleaseClient(new UpdateTests.Handler { Version = UpdateTests.Next }),
+#else
+            new ReleaseClient(),
+#endif
+            prefs, send, () => Busy,
+            (release, bytes) => UpdateInstaller.Begin(release, bytes, this.demo));
+        updateTimer.Tick += async (_, _) => await updates.CheckAsync(automatic: true);
         queue.Changed += () => {
             if (closed) return;
             try { owner.BeginInvoke((Action)QueueState); }
@@ -59,6 +71,7 @@ internal sealed class Controller : IDisposable
     }
 
     public bool Busy => preparing > 0 || queue.Busy;
+    public bool ApplyingUpdate => updates.Installing && !updates.ReadyToRestart;
 
     void QueueState()
     {
@@ -292,10 +305,37 @@ internal sealed class Controller : IDisposable
         try
         {
             r = new JavaScriptSerializer().Deserialize<Request>(json);
-            if (closed || r == null) return;
+            if (closed || r == null || updates.Installing) return;
             switch (r.type)
             {
-                case "init": case "link": case "refresh": case "server": case "section":
+                case "init":
+                    UpdateInstaller.ConfirmStartup();
+                    updates.Publish();
+                    if (Host.SmokeDirectory == null)
+                    {
+                        updateTimer.Start();
+                        _ = updates.CheckAsync(automatic: true);
+                    }
+                    var connection = Connect(r);
+                    if (Host.RolledBack) Notice("The update couldn’t start. Crate restored your previous version.");
+                    await connection;
+                    break;
+                case "checkUpdates": await updates.CheckAsync(); break;
+                case "autoUpdates":
+                    updates.SetAutomatic(r.enabled);
+                    Save();
+                    if (r.enabled && Host.SmokeDirectory == null) await updates.CheckAsync(automatic: true);
+                    break;
+                case "installUpdate":
+                    if (Host.SmokeDirectory != null) break;
+                    await updates.InstallAsync();
+                    if (updates.ReadyToRestart) owner.Close();
+                    break;
+                case "cancelUpdate": updates.Cancel(); break;
+                case "releasePage":
+                    Process.Start(new ProcessStartInfo(updates.ReleasePage) { UseShellExecute = true });
+                    break;
+                case "link": case "refresh": case "server": case "section":
                 case "signout": case "cancelLink": case "demo":
                     await Connect(r); break;
                 case "openLink":
@@ -359,12 +399,16 @@ internal sealed class Controller : IDisposable
     public Task StopAsync()
     {
         closed = true;
+        updateTimer.Stop();
+        updates.Dispose();
         session.Cancel();
         return queue.StopAsync();
     }
 
     public void Dispose()
     {
+        updateTimer.Dispose();
+        updates.Dispose();
         queue.Dispose();
         session.Dispose();
         plex.Dispose();

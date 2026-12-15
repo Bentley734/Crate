@@ -77,6 +77,33 @@ internal static class UiChecks
         await Until("!document.querySelector('.job')");
         await Click("[data-act=settings]");
         await Until("document.querySelector('dialog').open");
+        await Until("document.querySelector('#updateVersion').textContent.includes('" + UpdateService.Current + "')");
+        await Click("#autoUpdates");
+        for (int attempt = 0; Preferences.Read().AutoUpdates; attempt++)
+        {
+            if (attempt >= 40) throw new Exception("Update preference not saved");
+            await Task.Delay(50);
+        }
+        await Click("#autoUpdates");
+        await Until("document.querySelector('#autoUpdates').checked");
+        await capture("settings");
+        await Click("[data-act=checkUpdates]");
+        await Until("document.querySelector('#updates').dataset.status === 'available'");
+        await Click("dialog [data-act=close]");
+        void Update(string status, int progress = 0) =>
+            core.PostWebMessageAsJson(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {
+                type = "update", status, auto = true, current = UpdateService.Current.ToString(), latest = "1.2.0",
+                notes = "Faster music browsing.\nImproved folder downloads.", message = "", progress, @checked = "just now"
+            }));
+        await Until("!document.querySelector('[data-act=updates]').hidden");
+        await Click("[data-act=updates]");
+        await Until("document.querySelector('#updates').dataset.status === 'available' && !document.querySelector('[data-act=installUpdate]').hidden");
+        await capture("available");
+        Update("downloading", 64);
+        await Until("document.querySelector('#updateProgress').value === 64 && !document.querySelector('#updateTransfer').hidden");
+        await capture("transfer");
+        Update("current");
+        await Until("document.querySelector('#updates').dataset.status === 'current'");
         await Click("dialog [data-act=close]");
     }
 }

@@ -9,6 +9,7 @@ namespace Crate;
 internal sealed class Preferences
 {
     public string Client { get; set; } = Guid.NewGuid().ToString();
+    public bool AutoUpdates { get; set; } = true;
     public string Server { get; set; } = "";
     public string Section { get; set; } = "";
     public string Destination { get; set; } = Path.Combine(

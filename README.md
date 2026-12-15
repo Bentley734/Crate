@@ -15,6 +15,14 @@ Browse a Plex music library and save original tracks, albums, artists, playlists
 
 **Explore the sample library** works without Plex. It contains original short WAV samples, and its download buttons save real files. The sample server path is illustrative. Use **Exit sample** to return to sign-in.
 
+## Updating Crate
+
+If you have version 1.0.0, close Crate and extract the [latest Windows ZIP](https://github.com/Bentley734/Crate/releases/latest/download/Crate.Windows.zip) into a folder you can write to. Open the new `Crate.exe` once. Your settings, Plex connection and downloaded music stay in place.
+
+Starting with version 1.1.0, Crate checks GitHub for a newer stable release at startup and every 24 hours while open. You can turn off **Check automatically** or choose **Check for updates** under **Settings** or **Updates** on the welcome screen. Checking GitHub does not require Plex sign-in.
+
+When a version is available, review the release notes and choose **Update and restart**. Finish or cancel music downloads first. You can cancel the app download until installation begins. Crate verifies the ZIP against the size and SHA-256 digest reported by GitHub and checks the app name and version before swapping the executable. If the new app fails to start, Crate attempts to restore and reopen the previous version.
+
 ## Browsing and saving
 
 - Search filters the current view. Press Ctrl+K to focus search. Alt+Left and Alt+Right move through browsing history.
@@ -38,10 +46,14 @@ Install a .NET 6 or newer SDK on Windows. The first build needs internet access 
 powershell.exe -NoProfile -File .\build.ps1 -Test
 ```
 
-The script verifies dependency checksums, generates the Windows icon from `Crate\Web\crate.png`, compiles against .NET Framework 4.8, runs offline tests and creates `dist\Crate.exe` and `dist\Crate.Windows.zip`.
+The script verifies dependency checksums, generates the Windows icon from `Crate\Web\crate.png`, compiles against .NET Framework 4.8, runs offline tests and creates `dist\Crate.exe`, `dist\Crate.Windows.zip` and a SHA-256 checksum file. To build while the original executable is open, add `-OutputDirectory dist\new`.
 
 Run `Crate.exe --demo` to start directly in the sample library. The optional `--smoke-test <directory>` and `--smoke-welcome <directory>` switches use isolated profiles and save WebView2 screenshots in the specified directory.
 
 After a test build, `build\Crate.Tests.exe --smoke-test build\checks` also exercises browsing, search and all five download actions. It saves sample audio inside a new test profile under the output directory.
+
+Run `powershell.exe -NoProfile -File .\Tests\run-install-check.ps1` to test installation and rollback on disposable apps under `build`. The optional `build\Crate.Tests.exe --check-release` checks the live public GitHub release and verifies its ZIP in memory without installing it.
+
+For future updates, publish a stable release in `Bentley734/Crate` using a tag like `v1.2.3` and an assembly version of `1.2.3.0`. Upload the build’s `Crate.Windows.zip` with `Crate.exe` at the archive root. The updater uses the SHA-256 digest on GitHub’s release asset.
 
 WebView2 license and notice files are included in the Windows ZIP.

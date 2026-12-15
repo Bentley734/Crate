@@ -78,7 +78,7 @@ namespace Crate
             request.Headers.Add("Accept", accept);
             request.Headers.Add("X-Plex-Client-Identifier", clientId);
             request.Headers.Add("X-Plex-Product", "Crate");
-            request.Headers.Add("X-Plex-Version", "1.0");
+            request.Headers.Add("X-Plex-Version", UpdateService.Current.ToString());
             request.Headers.Add("X-Plex-Platform", "Windows");
             request.Headers.Add("X-Plex-Device", "Windows");
             request.Headers.Add("X-Plex-Device-Name", "Crate");

@@ -4,14 +4,14 @@ Build Crate for Windows with a .NET 6+ SDK and the inbox .NET Framework 4.8.
 .EXAMPLE
 .\build.ps1 -Test
 #>
-param([switch] $Test)
+param([switch] $Test, [string] $OutputDirectory = 'dist')
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $build = Join-Path $PSScriptRoot 'build'
-$dist = Join-Path $PSScriptRoot 'dist'
+$dist = if ([IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory } else { Join-Path $PSScriptRoot $OutputDirectory }
 $app = Join-Path $PSScriptRoot 'Crate'
 $version = '1.0.3537.50'
 $cache = Join-Path $build "WebView2-$version"
@@ -167,4 +167,6 @@ try {
         }
     } finally { $bundle.Dispose() }
 } finally { $stream.Dispose() }
+$digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$archive.sha256", "$digest  Crate.Windows.zip`n", [Text.Encoding]::ASCII)
 Write-Output "Built $exe and $archive"

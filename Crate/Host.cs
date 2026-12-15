@@ -15,8 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Crate")]
 [assembly: AssemblyProduct("Crate")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace Crate;
 
@@ -25,10 +25,15 @@ internal static class Host
     internal static string Profile { get; private set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Crate");
     internal static string SmokeDirectory { get; private set; }
+    internal static bool RolledBack { get; private set; }
 
     [STAThread]
     internal static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--apply-update")
+            return UpdateInstaller.Apply(args, text => MessageBox.Show(text, "Crate update", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+        UpdateInstaller.ExpectConfirmation(args);
+        RolledBack = UpdateInstaller.AwaitingStartup && Array.IndexOf(args, "--rollback") >= 0;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try
@@ -71,6 +76,7 @@ internal static class Host
     internal static void Fail(Exception error)
     {
         Environment.ExitCode = 1;
+        if (UpdateInstaller.AwaitingStartup) return;
         if (SmokeDirectory != null)
         {
             try { File.WriteAllText(Path.Combine(SmokeDirectory, "error.txt"), error.ToString()); }
@@ -291,7 +297,7 @@ internal sealed class MainWindow : Form
     {
         if (stopped) return;
         e.Cancel = true;
-        if (stopping) return;
+        if (stopping || controller.ApplyingUpdate) return;
         if (Host.SmokeDirectory == null && e.CloseReason == CloseReason.UserClosing && controller.Busy &&
             MessageBox.Show(this, "Cancel unfinished downloads and close Crate?", Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)

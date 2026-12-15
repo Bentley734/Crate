@@ -11,6 +11,11 @@ internal static class TestProgram
     {
         if (args.Length == 2 && args[0] == "--smoke-test") return Host.Main(args);
         if (args.Length == 1 && args[0] == "--check-link") return CheckLink().GetAwaiter().GetResult();
+        if (args.Length == 1 && args[0] == "--check-release")
+        {
+            ReleaseTests.Live().GetAwaiter().GetResult();
+            return 0;
+        }
         Run().GetAwaiter().GetResult();
         return 0;
     }
@@ -40,5 +45,11 @@ internal static class TestProgram
         Console.WriteLine("Download queue passed");
         await SampleTests.Run();
         Console.WriteLine("Sample library passed");
+        await ReleaseTests.Run();
+        Console.WriteLine("GitHub release client passed");
+        await UpdateTests.Run();
+        Console.WriteLine("Update checks and controls passed");
+        InstallerTests.Run();
+        Console.WriteLine("Update packages and rollback passed");
     }
 }

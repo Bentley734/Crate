@@ -30,6 +30,8 @@ const fresh = tab => ({tab, path:[], query:'', sort:'name', offset:0, scroll:0})
 let state = {}, jobs = [], view = fresh('albums'), page = null, seq = 0, grid = true;
 let searchTimer, toastTimer, waitTimer, previous = [], forward = [];
 const selected = new Set();
+let update = {status:'idle', auto:true, current:'', latest:''};
+const updateEntry = `<button class="update-entry" data-act="updates" hidden>${icon('update',18)}<span>Updates</span></button>`;
 
 function notify(text, queueLink = false) {
   const el = $('#toast');
@@ -69,11 +71,90 @@ function welcome() {
     ${stage === 'error' ? `<p>${esc(message)}</p>` : ''}${choices()}
     <div class="actions">${stage === 'error' ? btn(connected?'refresh':'link','Try again','refresh','btn primary') : ''}
     ${btn(connected?'signout':'cancelLink',connected?'Disconnect':'Back')}</div>`;
-  app.innerHTML = `<div class="welcome"><header>${brand}</header>
+  app.innerHTML = `<div class="welcome"><header>${brand}${updateEntry}</header>
     <section class="onboard ${stage}"><div class="intro">${content}</div>
     <div class="artwork"><img src="crate.png" alt=""></div></section>
     <footer>${destination()}</footer></div>`;
+  renderUpdates();
   document.body.dataset.ready = 'true';
+}
+
+function updateSection() {
+  return `<section id="updates" aria-label="App updates">
+    <div class="update-line">
+      <div><strong id="updateVersion"></strong><small id="updateChecked"></small></div>
+      ${btn('checkUpdates','Check for updates','refresh')}
+    </div>
+    <div class="update-info">
+      <div id="updateRelease" class="update-line">
+        <strong id="updateLatest"></strong>
+        ${btn('releasePage','View on GitHub','open','link')}
+      </div>
+      <div id="updateNotes" tabindex="0" role="region" aria-label="Release notes"></div>
+      <p id="updateStatus" role="status"></p>
+      <div id="updateTransfer" class="update-line">
+        <progress id="updateProgress" max="100" aria-label="Update download"></progress>
+        <span id="updatePercent"></span>${btn('cancelUpdate','Cancel')}
+      </div>
+      ${btn('installUpdate','Update and restart','update','btn primary')}
+    </div>
+    <label class="update-line update-auto">
+      <span>Check automatically<small>On launch and every 24 hours</small></span>
+      <input id="autoUpdates" type="checkbox" role="switch">
+    </label>
+  </section>`;
+}
+
+function updatesDialog() {
+  panel.innerHTML = `<div class="panel-head"><h2 id="panel-title">Updates</h2>${tool('close','close','Close updates')}</div>
+    ${updateSection()}`;
+  renderUpdates();
+  if (!panel.open) panel.showModal();
+}
+
+// Keep this independent of the library state so navigation doesn't interrupt an update.
+function renderUpdates() {
+  const {status, current, latest, checked, message, notes, auto} = update;
+  const checking = status === 'checking', downloading = status === 'downloading';
+  const installing = status === 'installing', error = status === 'error';
+  const available = !!latest && (status === 'available' || error);
+  const progress = Math.max(0, Math.min(100, Number(update.progress) || 0));
+  const entry = $('[data-act=updates]');
+  if (entry) {
+    entry.hidden = !entry.closest('header') && !available && !downloading && !installing;
+    entry.classList.toggle('highlight', available || downloading || installing);
+    entry.querySelector('span').textContent = downloading ? `Updating ${progress}%` :
+      installing ? 'Installing…' : available ? 'Update available' : 'Updates';
+  }
+  const section = $('#updates');
+  if (!section) return;
+  section.dataset.status = status;
+  const text = (selector, value) => {
+    const el = $(selector);
+    if (el.textContent !== value) el.textContent = value;
+    el.hidden = !value;
+  };
+  text('#updateVersion', current ? `Crate ${current} installed` : 'Crate');
+  text('#updateChecked', checked ? 'Last checked '+checked : '');
+  const check = $('[data-act=checkUpdates]');
+  check.disabled = checking || !current;
+  check.hidden = downloading || installing;
+  check.lastChild.textContent = checking ? 'Checking…' : error && !latest ? 'Try again' : 'Check for updates';
+  $('#autoUpdates').checked = !!auto;
+  $('#autoUpdates').disabled = !current || installing;
+  $('#updateRelease').hidden = !available && !error;
+  text('#updateLatest', available ? `Crate ${latest} available` : error ? 'Update failed' : '');
+  // GitHub release text is untrusted. Preserve line breaks without interpreting markup.
+  text('#updateNotes', available && notes ? notes : '');
+  const fallback = {current:'Crate is up to date.', error:'Try checking for updates again.',
+    downloading:`Downloading Crate ${latest}…`, installing:'Installing the update and restarting Crate…'};
+  text('#updateStatus', message || fallback[status] || '');
+  $('#updateTransfer').hidden = !downloading;
+  $('#updateProgress').value = progress;
+  text('#updatePercent', progress+'%');
+  $('[data-act=installUpdate]').hidden = !available;
+  $('.update-info').hidden = !available && !error && !downloading && !installing && $('#updateStatus').hidden;
+  panel.querySelector('[data-act=close]').hidden = installing;
 }
 
 function settings() {
@@ -81,9 +162,10 @@ function settings() {
   panel.innerHTML = `<div class="panel-head"><h2 id="panel-title">Settings</h2>${tool('close','close','Close settings')}</div>
     ${state.demo ? '<p>You’re exploring the sample library. Downloads here save short, original WAV samples to your PC.</p>' :
       connected ? choices() : '<p>Connect Plex to choose a server and music library.</p>'}
-    ${destination()}<div class="actions">
+    ${destination()}<h3 class="update-heading">Updates</h3>${updateSection()}<div class="actions">
     ${connected ? btn('signout',state.demo?'Leave sample library':'Disconnect Plex','exit') : btn('link','Connect Plex','plex','btn primary')}
     ${btn('close','Done')}</div>`;
+  renderUpdates();
   panel.showModal();
 }
 
@@ -112,6 +194,7 @@ function show() {
       </nav>
       ${connected ? '<hr><nav>'+nav('downloads')+'</nav>' : ''}
       <div class="bottom">
+        ${updateEntry}
         ${state.demo ? btn('signout','Exit sample','exit','plain') : connected ? '' : btn('home','Welcome','left','plain')}
         ${btn('settings','Settings','gear','plain')}
       </div>
@@ -129,6 +212,7 @@ function show() {
         ${tool('openFolder','folder','Open download folder')}</div></header>
       <section id="workspace"></section>
     </main></div>`;
+  renderUpdates();
   queueBadge();
   if (downloads) renderQueue();
   else requestPage();
@@ -386,6 +470,8 @@ document.addEventListener('click', event => {
     case 'prevPage': changePage(Math.max(0,page.offset-100)); break;
     case 'nextPage': changePage(page.offset+page.items.length); break;
     case 'settings': settings(); break;
+    case 'updates': updatesDialog(); break;
+    case 'checkUpdates': case 'installUpdate': case 'cancelUpdate': case 'releasePage': post(act); break;
     case 'close': panel.close(); break;
     case 'dismiss': $('#toast').hidden = true; break;
     case 'grid': case 'list': grid = act==='grid'; view.scroll = 0; renderPage(); break;
@@ -414,6 +500,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const target = e.target, id = target.dataset.pick;
+  if (target.id === 'autoUpdates') { post('autoUpdates',{enabled:target.checked}); return; }
   if (target.id === 'sort') { view.sort = target.value; changePage(0); return; }
   if (target.id === 'all') {
     page.items.forEach(x=>target.checked ? selected.add(x.id) : selected.delete(x.id));
@@ -421,6 +508,7 @@ document.addEventListener('change',e=>{
   } else if (id) target.checked ? selected.add(id) : selected.delete(id);
   updateSelection();
 });
+panel.addEventListener('cancel', e => { if (update.status === 'installing') e.preventDefault(); });
 document.addEventListener('keydown',e=>{
   if (panel.open) return;
   if (e.ctrlKey && ['k','f'].includes(e.key.toLowerCase()) && $('#search')) {
@@ -436,6 +524,11 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('error',e=>{ if (e.target.matches?.('.cover img')) e.target.remove(); },true);
 bridge.addEventListener('message',({data:m})=>{
   switch (m.type) {
+    case 'update':
+      update = m;
+      if (m.status === 'installing' && (!panel.open || $('.update-heading'))) updatesDialog();
+      else renderUpdates();
+      break;
     case 'state':
       state = m;
       if (m.stage === 'welcome') $('#toast').hidden = true;
