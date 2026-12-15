@@ -1,0 +1,9 @@
+/build/
+/dist/
+# Generated at build time from the logo, plus local artwork notes.
+/Crate/Crate.ico
+/Crate/Artwork.md
+# The independently checked out iPlex player, when present.
+/source/
+.vs/
+*.user
